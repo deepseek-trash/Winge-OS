@@ -1,0 +1,17 @@
+[General]
+count=1
+rules=1
+
+[1]
+Description=Winge Glass (окна приложений)
+Enabled=false
+clientmachine=localhost
+opacityactive=92
+opacityactiverule=2
+opacityinactive=86
+opacityinactiverule=2
+types=1
+typesrule=2
+wmclass=^(?!steam_app_|gamescope|steam$|wine|explorer|vlc|mpv).*
+wmclasscomplete=false
+wmclassmatch=3

@@ -1,0 +1,38 @@
+#!/bin/bash
+# Стекло для ВСЕХ окон: сторонний эффект KWin «forceblur» (taj-ny). Собираем под ту версию KWin,
+# что в Debian. Если не соберётся — система всё равно работает (будет встроенный blur для панелей/меню).
+set -x
+export DEBIAN_FRONTEND=noninteractive
+apt-get update || true
+BUILD_DEPS="build-essential cmake extra-cmake-modules pkg-config git qt6-base-dev qt6-base-private-dev \
+ qt6-declarative-dev kwin-dev libkdecorations3-dev libkf6config-dev libkf6configwidgets-dev \
+ libkf6coreaddons-dev libkf6crash-dev libkf6globalaccel-dev libkf6i18n-dev libkf6kio-dev \
+ libkf6service-dev libkf6windowsystem-dev libkf6kcmutils-dev libkf6xmlgui-dev libkf6guiaddons-dev \
+ libdrm-dev libepoxy-dev libxcb1-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-shm0-dev \
+ libxkbcommon-dev libwayland-dev wayland-protocols libxcb-glx0-dev libegl-dev libgl-dev libkf6notifications-dev"
+for p in $BUILD_DEPS; do apt-get install -y --no-install-recommends "$p" || echo "WARN dep $p"; done
+
+OK=0
+cd /tmp
+rm -rf forceblur
+if git clone https://github.com/taj-ny/kwin-effects-forceblur.git forceblur; then
+  cd forceblur
+  TAGS="$(git tag --sort=-v:refname | head -8)"
+  for ref in $TAGS master main; do
+    git checkout -q "$ref" 2>/dev/null || continue
+    rm -rf build && mkdir build && cd build
+    if cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+         -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu && make -j"$(nproc)" && make install; then
+      OK=1; echo "forceblur собран из $ref"; cd ..; break
+    fi
+    cd ..
+  done
+fi
+mkdir -p /usr/share/winge
+if [ "$OK" = 1 ]; then touch /usr/share/winge/forceblur.ok; fi
+
+# убираем dev-пакеты, чтобы ISO не распух
+apt-get purge -y kwin-dev qt6-base-dev qt6-base-private-dev qt6-declarative-dev cmake g++ 'libkf6*-dev' extra-cmake-modules || true
+apt-get autoremove -y --purge || true
+apt-get clean
+rm -rf /tmp/forceblur

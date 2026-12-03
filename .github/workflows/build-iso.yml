@@ -1,0 +1,52 @@
+name: Build Winge OS ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: false
+          docker-images: false
+          swap-storage: true
+
+      - name: Build ISO (Debian 13 + live-build in container)
+        run: |
+          sudo docker run --privileged --rm \
+            -v "$PWD":/work -w /work \
+            debian:trixie bash -c '
+              set -e
+              apt-get update
+              apt-get install -y --no-install-recommends live-build debootstrap squashfs-tools xorriso \
+                 grub-pc-bin grub-efi-amd64-bin mtools dosfstools syslinux syslinux-common isolinux \
+                 python3 python3-pil python3-numpy ca-certificates git cpio zstd
+              bash build.sh
+            '
+
+      - name: Collect ISO
+        run: |
+          sudo chown -R "$USER":"$USER" . || true
+          mkdir -p out
+          mv *.iso out/WingeOS.iso
+          ls -lh out
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: WingeOS-iso
+          path: out/WingeOS.iso
+          retention-days: 14
+          compression-level: 0

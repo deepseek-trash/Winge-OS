@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Winge OS" }],
+        "Description": "Winge OS — чёрное жидкое стекло",
+        "Id": "org.winge.desktop",
+        "License": "GPL-2.0+",
+        "Name": "Winge OS",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "X-Plasma-APIVersion": "2"
+}

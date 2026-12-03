@@ -1,0 +1,20 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "Homepage": { "URL": "about:home", "StartPage": "homepage" },
+    "NoDefaultBookmarks": true,
+    "Preferences": {
+      "ui.systemUsesDarkTheme": { "Value": 1, "Status": "default" },
+      "browser.theme.content-theme": { "Value": 0, "Status": "default" },
+      "browser.theme.toolbar-theme": { "Value": 0, "Status": "default" },
+      "layout.css.prefers-color-scheme.content-override": { "Value": 0, "Status": "default" },
+      "browser.startup.homepage_override.mstone": { "Value": "ignore", "Status": "default" },
+      "intl.locale.requested": { "Value": "ru,en-US", "Status": "default" }
+    },
+    "Extensions": { "Install": [] }
+  }
+}

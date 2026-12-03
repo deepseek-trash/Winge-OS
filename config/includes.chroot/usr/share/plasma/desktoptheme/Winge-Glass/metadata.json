@@ -1,0 +1,11 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Winge OS" }],
+        "Description": "Тёмное жидкое стекло",
+        "Id": "Winge-Glass",
+        "License": "GPL-2.0+",
+        "Name": "Winge Glass",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Theme"
+}

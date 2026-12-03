@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Install Winge OS
+Name[ru]=Установить Winge OS
+Exec=pkexec calamares
+Icon=/usr/share/winge/logo.png
+Categories=System;

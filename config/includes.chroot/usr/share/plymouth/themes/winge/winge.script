@@ -1,0 +1,43 @@
+Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
+Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
+
+N = 100;
+
+fun pad(i) {
+    if (i < 10)  return "00" + i;
+    if (i < 100) return "0" + i;
+    return "" + i;
+}
+
+for (i = 0; i < N; i++)
+    frame[i] = Image("frame-" + pad(i) + ".png");
+
+sprite = Sprite();
+sprite.SetImage(frame[0]);
+sprite.SetX(Window.GetX() + (Window.GetWidth()  - frame[0].GetWidth())  / 2);
+sprite.SetY(Window.GetY() + (Window.GetHeight() - frame[0].GetHeight()) / 2);
+sprite.SetZ(10);
+
+counter = 0;
+fun refresh_callback() {
+    idx = Math.Int(counter / 2);   # 25 кадров/с при 50 Гц
+    if (idx >= N) idx = N - 1;
+    sprite.SetImage(frame[idx]);
+    counter++;
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# запрос пароля (шифрованный диск)
+fun display_password_callback(prompt, bullets) {
+    if (!global.pw_sprite) {
+        global.pw_sprite = Sprite();
+        global.pw_sprite.SetZ(20);
+    }
+    s = "";
+    for (i = 0; i < bullets; i++) s += "•";
+    img = Image.Text("Пароль: " + s, 0.9, 0.9, 0.9);
+    global.pw_sprite.SetImage(img);
+    global.pw_sprite.SetX(Window.GetX() + (Window.GetWidth() - img.GetWidth()) / 2);
+    global.pw_sprite.SetY(Window.GetY() + Window.GetHeight() - 80);
+}
+Plymouth.SetDisplayPasswordFunction(display_password_callback);

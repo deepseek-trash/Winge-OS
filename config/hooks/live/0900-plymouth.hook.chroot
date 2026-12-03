@@ -1,0 +1,6 @@
+#!/bin/bash
+set -x
+plymouth-set-default-theme winge || true
+update-initramfs -u -k all || true
+# лого для Calamares/меню
+mkdir -p /usr/share/winge

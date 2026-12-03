@@ -1,0 +1,11 @@
+[General]
+ColorScheme=WingeDark
+AccentColor=170,170,200
+
+[Icons]
+Theme=Winge
+
+[KDE]
+LookAndFeelPackage=org.winge.desktop
+widgetStyle=Breeze
+AnimationDurationFactor=0.8

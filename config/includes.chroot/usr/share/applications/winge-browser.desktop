@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Winge Browser
+Name[ru]=Браузер Winge
+Comment=Браузер Winge OS
+Exec=firefox-esr %u
+Icon=/usr/share/winge/browser.png
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=firefox-esr

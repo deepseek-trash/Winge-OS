@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Authors": [{ "Name": "Winge OS" }],
+        "Description": "Живые обои: птицу можно тянуть за крылья",
+        "Id": "org.winge.bird",
+        "License": "GPL-2.0+",
+        "Name": "Winge Bird",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Wallpaper",
+    "X-Plasma-API": "declarativeappletscript",
+    "X-Plasma-MainScript": "ui/main.qml"
+}

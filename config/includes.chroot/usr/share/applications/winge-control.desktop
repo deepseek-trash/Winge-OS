@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Winge Control
+Name[ru]=Настройки Winge
+Comment=Жидкое стекло, анимации, иконки
+Exec=/usr/local/bin/winge-control
+Icon=preferences-desktop-theme
+Categories=Settings;System;
+StartupWMClass=winge-control

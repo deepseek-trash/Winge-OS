@@ -1,0 +1,11 @@
+[SddmGreeterTheme]
+Name=Winge OS
+Description=Птица, чёрное жидкое стекло
+Author=Winge OS
+Version=1.0
+Type=sddm-theme
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=winge
+Theme-API=2.0
+QTVersion=6

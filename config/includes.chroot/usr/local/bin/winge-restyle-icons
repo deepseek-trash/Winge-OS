@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Перерисовка иконок: темнее и контрастнее (скрипт, без ИИ-моделей).
+usage: winge-restyle-icons <затемнение 0-60> <контраст 0-80>"""
+import os, re, shutil, sys
+from PIL import Image, ImageEnhance
+
+dark = int(sys.argv[1]) / 100.0 if len(sys.argv) > 1 else 0.25
+con = int(sys.argv[2]) / 100.0 if len(sys.argv) > 2 else 0.30
+SRC = "/usr/share/icons/breeze-dark"
+DST = os.path.expanduser("~/.local/share/icons/Winge-User")
+
+def tr(v):
+    v = (v - 128) * (1 + con) + 128
+    return int(max(0, min(255, v * (1 - dark))))
+
+hex6 = re.compile(r"#([0-9a-fA-F]{6})\b")
+hex3 = re.compile(r"#([0-9a-fA-F]{3})\b")
+def fix_hex6(m):
+    h = m.group(1); r, g, b = (int(h[i:i+2], 16) for i in (0, 2, 4))
+    return "#%02x%02x%02x" % (tr(r), tr(g), tr(b))
+def fix_hex3(m):
+    h = m.group(1); r, g, b = (int(c * 2, 16) for c in h)
+    return "#%02x%02x%02x" % (tr(r), tr(g), tr(b))
+
+if os.path.isdir(DST): shutil.rmtree(DST)
+n = 0
+for root, _, files in os.walk(SRC):
+    rel = os.path.relpath(root, SRC); out = os.path.join(DST, rel)
+    for f in files:
+        s = os.path.join(root, f)
+        if os.path.islink(s): continue
+        os.makedirs(out, exist_ok=True)
+        d = os.path.join(out, f)
+        try:
+            if f.endswith(".svg"):
+                t = open(s, encoding="utf-8", errors="ignore").read()
+                open(d, "w", encoding="utf-8").write(hex3.sub(fix_hex3, hex6.sub(fix_hex6, t)))
+            elif f.endswith(".png"):
+                im = Image.open(s).convert("RGBA"); r, g, b, a = im.split()
+                rgb = Image.merge("RGB", (r, g, b))
+                rgb = ImageEnhance.Contrast(rgb).enhance(1 + con); rgb = ImageEnhance.Brightness(rgb).enhance(1 - dark)
+                Image.merge("RGBA", (*rgb.split(), a)).save(d)
+            elif f == "index.theme":
+                t = open(s).read()
+                t = re.sub(r"^Name=.*$", "Name=Winge User", t, flags=re.M)
+                t = re.sub(r"^Inherits=.*$", "Inherits=Winge,breeze-dark,hicolor", t, flags=re.M)
+                open(d, "w").write(t)
+            else:
+                continue
+            n += 1
+        except Exception:
+            pass
+print("перерисовано файлов:", n)

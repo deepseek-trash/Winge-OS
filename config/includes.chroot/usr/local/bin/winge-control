@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""Winge Control — настройки жидкого стекла, анимаций окон и иконок Winge OS."""
+import json, os, re, subprocess, sys
+from PyQt6.QtCore import Qt, QRectF
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QFont
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QCheckBox,
+    QSlider, QLabel, QPushButton, QComboBox, QListWidget, QLineEdit, QRadioButton, QButtonGroup,
+    QFormLayout, QMessageBox)
+
+HOME = os.path.expanduser("~")
+CFG_DIR = os.path.join(HOME, ".config", "winge")          # «скрытая папка системы»: сюда пишется память о стекле
+CFG = os.path.join(CFG_DIR, "glass.json")
+HAS_FORCEBLUR = os.path.exists("/usr/share/winge/forceblur.ok")
+
+# ---------------- вспомогательное ----------------
+def kw(file, *path_and_value):
+    *groups, key, value = path_and_value
+    cmd = ["kwriteconfig6", "--file", file]
+    for g in groups: cmd += ["--group", g]
+    cmd += ["--key", key, str(value)]
+    subprocess.run(cmd, check=False)
+
+def kr(file, groups, key, default):
+    cmd = ["kreadconfig6", "--file", file]
+    for g in groups: cmd += ["--group", g]
+    cmd += ["--key", key, "--default", str(default)]
+    try: return subprocess.run(cmd, capture_output=True, text=True).stdout.strip() or str(default)
+    except Exception: return str(default)
+
+def dbus(dest, path, method, *args):
+    subprocess.run(["dbus-send", "--session", "--dest=" + dest, "--type=method_call", path, method, *args], check=False)
+
+def kwin_reconfigure(): dbus("org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+def effect(name, on):
+    dbus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects." + ("loadEffect" if on else "unloadEffect"), f"string:{name}")
+def effect_reconf(name):
+    dbus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects.reconfigureEffect", f"string:{name}")
+def plug(name, on): kw("kwinrc", "Plugins", name + "Enabled", "true" if on else "false"); effect(name, on)
+
+def load_json():
+    try: return json.load(open(CFG))
+    except Exception: return {"all": False, "apps": [], "opacity": 92}
+def save_json(d):
+    os.makedirs(CFG_DIR, exist_ok=True); json.dump(d, open(CFG, "w"), ensure_ascii=False, indent=1)
+
+# ---------------- применение стекла ----------------
+def apply_glass(d):
+    """Правило KWin (прозрачность) + список классов для эффекта forceblur — переживает перезагрузку."""
+    if d["all"]:
+        regex = r"^(?!steam_app_|gamescope|steam$|wine|explorer|vlc|mpv|plasmashell|krunner).*"
+        classes = ["*"]
+    else:
+        regex = "^(" + "|".join(re.escape(a) for a in d["apps"]) + ")$" if d["apps"] else "^$never$"
+        classes = d["apps"]
+    on = d["all"] or bool(d["apps"])
+    r = "1"
+    kw("kwinrulesrc", "General", "count", 1); kw("kwinrulesrc", "General", "rules", 1)
+    for k, v in (("Description", "Winge Glass"), ("Enabled", "true" if on else "false"), ("wmclass", regex),
+                 ("wmclassmatch", 3), ("wmclasscomplete", "false"), ("types", 1), ("typesrule", 2),
+                 ("opacityactive", d["opacity"]), ("opacityactiverule", 2),
+                 ("opacityinactive", max(50, d["opacity"] - 6)), ("opacityinactiverule", 2)):
+        kw("kwinrulesrc", r, k, v)
+    # настройки forceblur (разные версии читают разные ключи — пишем оба варианта)
+    cl = ";".join(classes) if classes != ["*"] else ""
+    for grp in ("Effect-forceblur", "Effect-kwin_effect_forceblur"):
+        kw("kwinrc", grp, "BlurMatching", "false" if d["all"] else "true")
+        kw("kwinrc", grp, "WindowClasses", "\n".join(classes) if not d["all"] else "")
+        kw("kwinrc", grp, "WindowClassesMatchingMode", "0" if not d["all"] else "1")
+    kw("kwinrc", "Plugins", "forceblurEnabled", "true" if on else "false")
+    kw("kwinrc", "Plugins", "kwin_effect_forceblurEnabled", "true" if on else "false")
+    kwin_reconfigure(); effect_reconf("forceblur"); effect_reconf("kwin_effect_forceblur")
+
+# ---------------- применение анимаций ----------------
+def apply_motion(mode, stiff, damp, mass, ampl, minimize, openclose, speed):
+    # режимы: 0 выкл, 1 wobbly, 2 squash, 3 inertia
+    plug("wobblywindows", mode == 1)
+    kw("kwinrc", "Effect-winge_motion", "Mode", {2: 1, 3: 2}.get(mode, 0))
+    kw("kwinrc", "Effect-winge_motion", "Strength", ampl)
+    kw("kwinrc", "Effect-winge_motion", "Friction", damp)
+    effect_reconf("winge_motion")
+    if mode == 1:
+        kw("kwinrc", "Effect-wobblywindows", "Stiffness", max(1, int(stiff / max(mass, 1) * 10)))
+        kw("kwinrc", "Effect-wobblywindows", "Drag", damp)
+        kw("kwinrc", "Effect-wobblywindows", "MoveFactor", ampl)
+        effect_reconf("wobblywindows")
+    # свёртывание/восстановление: magic lamp — как genie на macOS
+    for name, key in (("magiclamp", "magiclamp"), ("kwin4_effect_squash", "squash")):
+        want = (minimize == "magiclamp" and key == "magiclamp") or (minimize == "squash" and key == "squash")
+        kw("kwinrc", "Plugins", ("magiclamp" if key == "magiclamp" else "kwin4_effect_squash") + "Enabled", "true" if want else "false")
+        effect(name, want)
+    # открытие/закрытие окон
+    for name, key in (("kwin4_effect_scale", "scale"), ("glide", "glide"), ("kwin4_effect_fade", "fade")):
+        want = (openclose == key)
+        kw("kwinrc", "Plugins", name + "Enabled", "true" if want else "false"); effect(name, want)
+    kwin_reconfigure()
+
+# ---------------- UI ----------------
+def slider(lo, hi, val):
+    s = QSlider(Qt.Orientation.Horizontal); s.setRange(lo, hi); s.setValue(val); return s
+
+class Main(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Winge Control"); self.resize(720, 560)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setStyleSheet("""
+          QWidget { color:#ececf2; font-size:14px; }
+          QTabWidget::pane { border:1px solid rgba(255,255,255,40); border-radius:14px; background:rgba(255,255,255,10); }
+          QTabBar::tab { background:rgba(255,255,255,14); padding:8px 16px; margin:2px; border-radius:12px; }
+          QTabBar::tab:selected { background:rgba(255,255,255,48); }
+          QPushButton { background:rgba(255,255,255,30); border:1px solid rgba(255,255,255,70); border-radius:14px; padding:8px 16px; }
+          QPushButton:hover { background:rgba(255,255,255,60); }
+          QLineEdit, QComboBox, QListWidget { background:rgba(0,0,0,90); border:1px solid rgba(255,255,255,50); border-radius:10px; padding:5px; }
+          QSlider::groove:horizontal { height:6px; background:rgba(255,255,255,40); border-radius:3px; }
+          QSlider::handle:horizontal { width:18px; margin:-6px 0; background:white; border-radius:9px; }
+        """)
+        lay = QVBoxLayout(self); lay.setContentsMargins(14, 14, 14, 14)
+        tabs = QTabWidget(); lay.addWidget(tabs)
+        tabs.addTab(self.glass_tab(), "Жидкое стекло")
+        tabs.addTab(self.anim_tab(), "Анимации")
+        tabs.addTab(self.icon_tab(), "Иконки")
+        tabs.addTab(self.sys_tab(), "Система")
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath(); path.addRoundedRect(QRectF(self.rect()), 22, 22)
+        p.fillPath(path, QColor(10, 10, 14, 170 if HAS_FORCEBLUR else 238))
+        p.setPen(QColor(255, 255, 255, 55)); p.drawPath(path)
+
+    # --- стекло ---
+    def glass_tab(self):
+        w = QWidget(); l = QVBoxLayout(w); self.g = load_json()
+        self.cb_all = QCheckBox("Жидкое стекло для всех программ"); self.cb_all.setChecked(self.g["all"])
+        l.addWidget(self.cb_all)
+        if not HAS_FORCEBLUR:
+            warn = QLabel("⚠ Эффект «forceblur» не собрался вместе с системой: стекло у чужих программ будет\n"
+                          "прозрачным без размытия. Панели, меню и Winge Control работают через встроенный blur.")
+            warn.setStyleSheet("color:#f0c878"); l.addWidget(warn)
+        f = QFormLayout()
+        self.sl_op = slider(60, 100, self.g["opacity"]); f.addRow("Непрозрачность окон, %", self.sl_op)
+        self.sl_bl = slider(1, 15, int(kr("kwinrc", ["Effect-blur"], "BlurStrength", 11))); f.addRow("Сила размытия", self.sl_bl)
+        l.addLayout(f)
+        l.addWidget(QLabel("Отдельные программы (запоминаются после перезагрузки):"))
+        self.lst = QListWidget(); self.lst.addItems(self.g["apps"]); l.addWidget(self.lst)
+        r = QHBoxLayout(); self.ed = QLineEdit(); self.ed.setPlaceholderText("класс окна, например: org.kde.dolphin")
+        b1 = QPushButton("Добавить"); b2 = QPushButton("Выбрать окно мышью"); b3 = QPushButton("Убрать")
+        r.addWidget(self.ed); r.addWidget(b1); r.addWidget(b2); r.addWidget(b3); l.addLayout(r)
+        b1.clicked.connect(lambda: self.add_app(self.ed.text().strip()))
+        b2.clicked.connect(self.pick_window); b3.clicked.connect(self.del_app)
+        ok = QPushButton("Применить"); ok.clicked.connect(self.save_glass); l.addWidget(ok)
+        return w
+    def add_app(self, c):
+        if c and c not in [self.lst.item(i).text() for i in range(self.lst.count())]: self.lst.addItem(c)
+    def del_app(self):
+        for it in self.lst.selectedItems(): self.lst.takeItem(self.lst.row(it))
+    def pick_window(self):
+        try:
+            out = subprocess.run(["xprop", "WM_CLASS"], capture_output=True, text=True, timeout=30).stdout
+            m = re.findall(r'"([^"]+)"', out)
+            if m: self.add_app(m[0]); self.ed.setText(m[0])
+        except Exception as e: QMessageBox.warning(self, "Winge", f"Не получилось: {e}")
+    def save_glass(self):
+        self.g = {"all": self.cb_all.isChecked(), "opacity": self.sl_op.value(),
+                  "apps": [self.lst.item(i).text() for i in range(self.lst.count())]}
+        save_json(self.g); kw("kwinrc", "Effect-blur", "BlurStrength", self.sl_bl.value())
+        apply_glass(self.g)
+
+    # --- анимации ---
+    def anim_tab(self):
+        w = QWidget(); l = QVBoxLayout(w)
+        self.bg = QButtonGroup(self)
+        names = ["Выключено", "Wobbly / Elastic — резиновая деформация", "Squash & Stretch — сжатие-растяжение", "Inertia / Lag — инерция и отставание"]
+        for i, n in enumerate(names):
+            rb = QRadioButton(n); self.bg.addButton(rb, i); l.addWidget(rb)
+            if i == 2: rb.setChecked(True)
+        f = QFormLayout()
+        self.s_st = slider(1, 100, 40); self.s_dm = slider(1, 100, 50); self.s_ms = slider(1, 100, 30); self.s_am = slider(1, 100, 50)
+        f.addRow("Жёсткость (stiffness)", self.s_st); f.addRow("Затухание (damping)", self.s_dm)
+        f.addRow("Масса", self.s_ms); f.addRow("Амплитуда", self.s_am)
+        self.c_min = QComboBox(); self.c_min.addItem("Magic Lamp (как на macOS)", "magiclamp"); self.c_min.addItem("Squash", "squash"); self.c_min.addItem("Без эффекта", "none")
+        self.c_oc = QComboBox(); self.c_oc.addItem("Scale (всплытие, как на macOS)", "scale"); self.c_oc.addItem("Glide", "glide"); self.c_oc.addItem("Fade", "fade"); self.c_oc.addItem("Без эффекта", "none")
+        self.s_sp = slider(30, 300, 100)
+        f.addRow("Свернуть в панель / развернуть", self.c_min); f.addRow("Открытие / закрытие окон", self.c_oc); f.addRow("Скорость анимаций, %", self.s_sp)
+        l.addLayout(f)
+        ok = QPushButton("Применить"); ok.clicked.connect(self.save_anim); l.addWidget(ok)
+        return w
+    def save_anim(self):
+        sp = self.s_sp.value()
+        apply_motion(self.bg.checkedId(), self.s_st.value(), self.s_dm.value(), self.s_ms.value(), self.s_am.value(),
+                     self.c_min.currentData(), self.c_oc.currentData(), sp)
+        kwin_reconfigure()
+
+    # --- иконки ---
+    def icon_tab(self):
+        w = QWidget(); l = QVBoxLayout(w)
+        l.addWidget(QLabel("Тёмные контрастные иконки Winge (папки, .exe, файлы) уже включены.\nНиже — перерисовка всех остальных иконок скриптом: темнее и контрастнее."))
+        f = QFormLayout(); self.s_dark = slider(0, 60, 25); self.s_con = slider(0, 80, 30)
+        f.addRow("Затемнение, %", self.s_dark); f.addRow("Контраст, %", self.s_con); l.addLayout(f)
+        b = QPushButton("Перерисовать иконки"); b.clicked.connect(self.restyle); l.addWidget(b)
+        b2 = QPushButton("Вернуть стандартные иконки Winge"); b2.clicked.connect(lambda: self.set_icons("Winge")); l.addWidget(b2)
+        self.lbl = QLabel(""); l.addWidget(self.lbl); l.addStretch()
+        return w
+    def restyle(self):
+        self.lbl.setText("Работаю… это займёт около минуты")
+        QApplication.processEvents()
+        subprocess.run(["python3", "/usr/local/bin/winge-restyle-icons", str(self.s_dark.value()), str(self.s_con.value())])
+        self.set_icons("Winge-User"); self.lbl.setText("Готово")
+    def set_icons(self, name):
+        kw("kdeglobals", "Icons", "Theme", name)
+        subprocess.run(["/usr/lib/x86_64-linux-gnu/libexec/plasma-changeicons", name], check=False)
+        dbus("org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+
+    # --- система ---
+    def sys_tab(self):
+        w = QWidget(); l = QVBoxLayout(w)
+        for text, cmd in (("Системные настройки KDE", ["systemsettings"]),
+                          ("Установить Winge OS на диск", ["pkexec", "calamares"]),
+                          ("Терминал", ["konsole"])):
+            b = QPushButton(text); b.clicked.connect(lambda _, c=cmd: subprocess.Popen(c)); l.addWidget(b)
+        l.addWidget(QLabel("Winge OS 1.0 · Debian 13 + KDE Plasma · Steam / Proton / Wine")); l.addStretch()
+        return w
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv); app.setApplicationName("winge-control")
+    app.setDesktopFileName("winge-control")
+    w = Main(); w.show(); sys.exit(app.exec())

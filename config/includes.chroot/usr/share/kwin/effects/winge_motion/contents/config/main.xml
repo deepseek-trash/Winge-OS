@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0">
+  <kcfgfile name=""/>
+  <group name="">
+    <!-- 0 = выкл, 1 = Squash & Stretch, 2 = Inertia / Lag -->
+    <entry name="Mode" type="Int"><default>1</default></entry>
+    <entry name="Strength" type="Int"><default>50</default></entry>
+    <entry name="Friction" type="Int"><default>50</default></entry>
+  </group>
+</kcfg>
