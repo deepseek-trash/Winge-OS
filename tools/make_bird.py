@@ -86,7 +86,10 @@ FINAL_S = 0.395
 try:
     FONT = ImageFont.truetype("/usr/share/fonts/opentype/inter/InterDisplay-Light.otf", 40)
 except Exception:
-    FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 38)
+    try:
+        FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 38)
+    except OSError:
+        FONT = ImageFont.load_default()
 
 def glow(img, k=0.45, r=26):
     g = img.filter(ImageFilter.GaussianBlur(r))
