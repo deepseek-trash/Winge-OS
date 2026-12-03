@@ -17,11 +17,11 @@ sudo
 locales
 console-setup
 keyboard-configuration
+
 # --- рабочий стол KDE Plasma (X11-сессия — стабильнее в VirtualBox) ---
 kde-plasma-desktop
 plasma-workspace
 kwin-x11
-plasma-session-x11
 sddm
 plasma-nm
 plasma-pa
@@ -34,15 +34,15 @@ pipewire
 pipewire-pulse
 wireplumber
 network-manager
-# --- видео / VirtualBox ---
+
+# --- видео ---
 xserver-xorg
 xserver-xorg-input-libinput
 xserver-xorg-video-all
 mesa-vulkan-drivers
 libgl1-mesa-dri
 mesa-utils
-virtualbox-guest-utils
-virtualbox-guest-x11
+
 # --- приложения ---
 firefox-esr
 firefox-esr-l10n-ru
@@ -51,28 +51,33 @@ konsole
 kate
 ark
 gwenview
-spectacle
+kde-spectacle
 okular
 kcalc
+
 # --- установщик на диск ---
 calamares
 calamares-settings-debian
+
 # --- шрифты ---
 fonts-noto-core
 fonts-noto-color-emoji
 fonts-inter
 fonts-dejavu
+
 # --- Winge Control ---
 python3
 python3-pyqt6
 python3-pil
 dbus-x11
 x11-utils
+
 # --- Wine / игры (32-бит часть ставится в хуке) ---
 wine
 wine64
 winetricks
 gamemode
+
 # --- утилиты ---
 git
 curl
